@@ -103,6 +103,7 @@ summary strong{white-space:nowrap}summary>.i{width:16px;height:16px;color:var(--
 @media (max-width:560px){.menu{width:100%}.menu button{flex:1}}
 @media (max-width:460px){.fields{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) 44px}.fields .nm{grid-column:1/-1}}
 @media (max-width:420px){.hist{grid-template-columns:auto minmax(0,1fr)}.hist .sum{grid-column:2}}
+.thumb{display:grid;flex:none;gap:6px;justify-items:center;align-content:start}.thumb:has(img.big){flex:0 0 100%}.thumb button{font-size:.8rem;padding:6px 12px}
 </style>
 </head>
 <body>
@@ -466,14 +467,16 @@ const ready=(async()=>{
   try{ai=localOCR;limits=ai?await ai.limits():null;}catch(e){ai=null;}
   if(!limits||!limits.images) ai=null;
 })();
-$("photo").onchange=()=>useFiles([...$("photo").files]);
+$("photo").onchange=()=>{const l=[...$("photo").files];$("photo").value="";if(l.length)useFiles(l);};
 $("camera").onchange=()=>{const shot=[...$("camera").files];$("camera").value="";if(shot.length)useFiles([...files,...shot].slice(-4));};
 async function useFiles(list){
   ctl?.abort();
   files=list;
   $("review").hidden=true;status("");
   $("thumbs").querySelectorAll("img").forEach(i=>URL.revokeObjectURL(i.src));
-  $("thumbs").replaceChildren(...files.map((f,i)=>{const img=el("img",{src:URL.createObjectURL(f),alt:"Foto struk "+(i+1)});img.onclick=()=>img.classList.toggle("big");img.onerror=()=>status("Salah satu foto tidak bisa dibuka. Coba format JPG atau PNG.");return img;}));
+  $("thumbs").replaceChildren(...files.map((f,i)=>{const img=el("img",{src:URL.createObjectURL(f),alt:"Foto struk "+(i+1)});
+    const del=el("button",{type:"button"},ic("trash"),el("span",{textContent:"Hapus foto"}));del.setAttribute("aria-label","Hapus foto struk "+(i+1));del.onclick=()=>useFiles(files.filter((_,n)=>n!==i));img.onclick=()=>img.classList.toggle("big");img.onerror=()=>status("Salah satu foto tidak bisa dibuka. Coba format JPG atau PNG.");return el("div",{className:"thumb"},img,del);}));
+  if(!files.length){$("scanActions").hidden=true;return;}
   const chosen=files;await ready;if(chosen!==files||!files.length)return;
   if(!ai)return noScan();
   $("scanActions").hidden=false;
