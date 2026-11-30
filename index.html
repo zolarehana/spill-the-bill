@@ -381,7 +381,7 @@ function parseReceiptText(text){
   const value=s=>Number(s.replace(/\s/g,"").replace(/[.,]\d{2}$/,"").replace(/\D/g,""));
   const out={isReceipt:true,items:[],discount:0,discountAfterTax:false,service:0,tax:0,fee:0,total:0,unclear:"Hasil OCR bisa salah. Periksa tiap nama dan angka."};
   let ended=false, pending="", subtotal=0;
-  const seen=new Set();
+  const seen=new Set(), discounts=[];
   // jika struk memakai pemisah ribuan, deret angka polos (nomor, kode) bukan harga
   const grouped=/\d[.,]\d{3}(?!\d)/.test(String(text));
   for(let raw of String(text).split(/\n+/)){
@@ -392,8 +392,8 @@ function parseReceiptText(text){
     const last=found.length?value(found[found.length-1][1]):0;
     const low=l.toLowerCase();
     if(/^no\b|transaction|transaksi|\btrx\b|\bid\b|\bref\b|points?\b|\bpoin\b|\bpts\b|cashback|customer|member|saved|anda hemat/.test(low)){pending="";continue;}
-    if(/sub\s*-?\s*to[t7]a[l1i]/.test(low)){subtotal=subtotal||last;ended=true;pending="";continue;}
-    if(/disc|disk|promo|voucher|potongan|hemat/.test(low)){out.discount+=last;continue;}
+    if(/sub\s*-?\s*to[t7]a[l1i]|total\s+harga|total\s+belanja|^\W*harga\b(?!.*satuan)/.test(low)&&!/potongan|diskon/.test(low)){subtotal=subtotal||last;ended=true;pending="";continue;}
+    if(/disc|disk|promo|voucher|potongan|hemat/.test(low)){if(last&&!discounts.includes(last)){discounts.push(last);out.discount+=last;}continue;}
     if(/pb\s?[1i]\b|ppn|pajak|\btax\b/.test(low)){if(!/incl|termasuk|dpp|npwp/.test(low))out.tax+=last;continue;}
     if(/ongkir|ongkos|delivery|biaya|kemasan|packag|takeaway fee|\btip\b|pembulatan|rounding/.test(low)){if(!/[-–(]\s*(rp)?\.?\s*\d/i.test(l))out.fee+=last;continue;}
     if(/service|servis|\bsvc\b|serv\.? ?ch/.test(low)){out.service+=last;continue;}
@@ -413,6 +413,8 @@ function parseReceiptText(text){
     pending="";
     if(!name)continue;
     if(!qty&&found.length>1){const unit=value(found[0][1]);if(unit&&total%unit===0&&total/unit<100)qty=total/unit;}
+    const before=out.items.reduce((a,i)=>a+i.lineTotal,0);
+    if(out.items.length>1&&total===before){subtotal=subtotal||total;ended=true;continue;}
     out.items.push({name,qty:qty||1,lineTotal:total});
   }
   // cocokkan dengan subtotal dan total yang tercetak
@@ -420,6 +422,7 @@ function parseReceiptText(text){
   if(subtotal&&sum()!==subtotal){const extra=out.items.findIndex(i=>sum()-i.lineTotal===subtotal);if(extra>=0)out.items.splice(extra,1);}
   if(/inclusive|termasuk pajak|incl\.? ?(tax|ppn|pb)/i.test(text))out.tax=0;
   const base=subtotal&&sum()===subtotal?subtotal:0;
+  out.items.forEach(i=>i.name=i.name.replace(/^(?:[^A-Za-z0-9]+|[a-z|]\s+(?=[A-Z]))+/,""));
   if(base&&out.total){const gap=base+out.service+out.tax+out.fee-out.total;if(gap>=0&&gap!==out.discount&&(gap===0||seen.has(gap)))out.discount=gap;}
   return out;
 }
